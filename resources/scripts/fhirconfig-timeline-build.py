@@ -3,6 +3,9 @@ import json
 from datetime import datetime, timedelta
 from packaging.version import parse as parse_version
 
+BASE_MONTHLY_ZOOM = 4
+MIN_TIMELINE_WIDTH_MONTHS = 8
+
 def validate_unique_configuration_names(configurations, filename):
     """
     Validates that all configurations have unique names.
@@ -172,15 +175,29 @@ def generate_gantt(configurations, package_mappings):
 
     # Set project scale and start date with padding
     first_valid_from = datetime.strptime(configurations[0]["validFrom"], "%Y-%m-%d")
-    project_start = (first_valid_from - timedelta(days=10)).strftime("%Y-%m-%d")
-    puml.append("projectscale monthly zoom 4")
+    project_start_date = first_valid_from - timedelta(days=10)
+    project_start = project_start_date.strftime("%Y-%m-%d")
+
+    # Use a larger zoom for short timelines to keep their time axis readable.
+    last_config = configurations[-1]
+    last_config_valid_from = datetime.strptime(last_config["validFrom"], "%Y-%m-%d")
+    global_end_date = last_config_valid_from + timedelta(days=60)
+    visible_months = (
+        (global_end_date.year - project_start_date.year) * 12
+        + global_end_date.month - project_start_date.month
+        + 1
+    )
+    monthly_zoom = max(
+        BASE_MONTHLY_ZOOM,
+        (BASE_MONTHLY_ZOOM * MIN_TIMELINE_WIDTH_MONTHS + visible_months - 1)
+        // visible_months,
+    )
+    puml.append(f"projectscale monthly zoom {monthly_zoom}")
     puml.append(f"Project starts {project_start}")
     puml.append("")
 
     # Calculate the global end date
-    last_config = configurations[-1]
-    last_config_valid_from = datetime.strptime(last_config["validFrom"], "%Y-%m-%d")
-    global_end_date = (last_config_valid_from + timedelta(days=60)).strftime("%Y-%m-%d")
+    global_end_date = global_end_date.strftime("%Y-%m-%d")
 
     # Add configurations section
     puml.append("-- ERP-FD Konfigurationen --")
